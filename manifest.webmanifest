@@ -1,11 +1,11 @@
 {
   "name": "Home Made Hero",
   "short_name": "Home Hero",
-  "description": "A five week full body home workout tracker.",
+  "description": "A 24 day advent calendar of full body home workouts.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#070d1c",
-  "theme_color": "#070d1c",
+  "background_color": "#06140f",
+  "theme_color": "#06140f",
   "icons": [
     {
       "src": "icon-192.svg",

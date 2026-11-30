@@ -98,8 +98,60 @@ const defaultState = {
     largeText: false,
     theme: "blue"
   },
-  bodyEntries: []
+  bodyEntries: [],
+  pastBlocks: []
 };
+
+const ADVENT_DAYS = 24;
+const PROGRAMME = "advent2026";
+const modeInfo = {
+  standard: { sets: 2, label: "Standard", unit: "Set" },
+  recovery: { sets: 1, label: "Recovery", unit: "Set" },
+  rounds: { sets: 3, label: "3 rounds", unit: "Round" }
+};
+
+function modeOf(day) {
+  return modeInfo[day.mode] || modeInfo.standard;
+}
+
+function dayHasProgress(day) {
+  const performed = Object.values(day.performance || {}).some(p => Number(p.weight) || Number(p.reps));
+  return day.completed || Object.values(day.sets || {}).some(Boolean) || performed;
+}
+
+// Archive the earlier 35 day block so the advent calendar starts at door 1
+function startAdvent(s) {
+  if (s.programme === PROGRAMME) return s;
+  if (Object.values(s.days).some(dayHasProgress)) {
+    s.pastBlocks = [...s.pastBlocks, { name: "35 day block", days: s.days }];
+  }
+  s.days = {};
+  s.currentDay = 1;
+  s.workoutSeconds = 0;
+  s.programme = PROGRAMME;
+  return s;
+}
+
+function normaliseState(saved) {
+  const merged = { ...structuredClone(defaultState), ...saved };
+  merged.settings = { ...defaultState.settings, ...(saved.settings || {}) };
+  merged.bodyEntries = Array.isArray(merged.bodyEntries) ? merged.bodyEntries : [];
+  merged.pastBlocks = Array.isArray(merged.pastBlocks) ? merged.pastBlocks : [];
+  return startAdvent(merged);
+}
+
+function adventDayToday() {
+  const now = new Date();
+  return now.getFullYear() === 2026 && now.getMonth() === 11 && now.getDate() <= ADVENT_DAYS ? now.getDate() : null;
+}
+
+function openTodaysDoor() {
+  const today = adventDayToday();
+  const stamp = new Date().toDateString();
+  if (!today || state.lastDoorOpened === stamp) return;
+  state.currentDay = today;
+  state.lastDoorOpened = stamp;
+}
 
 let state = loadState();
 let workoutInterval = null;
@@ -114,13 +166,9 @@ const $ = id => document.getElementById(id);
 
 function loadState() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    const merged = { ...defaultState, ...(saved || {}) };
-    merged.settings = { ...defaultState.settings, ...((saved && saved.settings) || {}) };
-    merged.bodyEntries = Array.isArray(merged.bodyEntries) ? merged.bodyEntries : [];
-    return merged;
+    return normaliseState(JSON.parse(localStorage.getItem(STORAGE_KEY)) || {});
   } catch {
-    return structuredClone(defaultState);
+    return startAdvent(structuredClone(defaultState));
   }
 }
 
@@ -182,7 +230,7 @@ function renderFestiveCountdown() {
 
 function renderAll() {
   const day = getDay();
-  $("dayLabel").textContent = `Day ${state.currentDay} of 35`;
+  $("dayLabel").textContent = `Door ${state.currentDay} · ${state.currentDay} Dec`;
   $("dayStatus").textContent = day.completed ? "Completed" : "Planned";
   $("dayStatus").classList.toggle("complete", day.completed);
 
@@ -201,7 +249,7 @@ function renderAll() {
 function renderExercises() {
   const day = getDay();
   const workout = workouts[day.workout];
-  const setCount = day.mode === "recovery" ? 1 : 2;
+  const { sets: setCount, unit } = modeOf(day);
   $("exerciseList").innerHTML = "";
 
   workout.exercises.forEach(([name, detail], index) => {
@@ -214,7 +262,7 @@ function renderExercises() {
     const setButtons = Array.from({ length: setCount }, (_, s) => {
       const done = !!day.sets[`${index}-${s}`];
       return `<button class="set-button ${done ? "completed" : ""}" data-exercise="${index}" data-set="${s}">
-        Set ${s + 1}${done ? " ✓" : ""}
+        ${unit} ${s + 1}${done ? " ✓" : ""}
       </button>`;
     }).join("");
 
@@ -223,7 +271,7 @@ function renderExercises() {
         <div class="exercise-number">${index + 1}</div>
         <div>
           <div class="exercise-name">${name}</div>
-          <div class="exercise-meta">${setCount} set${setCount > 1 ? "s" : ""} · ${detail}</div>
+          <div class="exercise-meta">${setCount} ${unit.toLowerCase()}${setCount > 1 ? "s" : ""} · ${detail}</div>
         </div>
       </div>
       <div class="set-row">${setButtons}</div>
@@ -293,16 +341,21 @@ function escapeHtml(text) {
 
 function renderPlan() {
   $("planGrid").innerHTML = "";
-  for (let dayNum = 1; dayNum <= 35; dayNum++) {
+  const today = adventDayToday();
+  for (let dayNum = 1; dayNum <= ADVENT_DAYS; dayNum++) {
     const data = getDay(dayNum);
     const btn = document.createElement("button");
-    btn.className = "plan-day";
+    btn.className = `plan-day advent-door ${dayNum % 2 ? "door-green" : "door-red"}`;
     btn.classList.toggle("complete", data.completed);
     btn.classList.toggle("selected", dayNum === state.currentDay);
+    btn.classList.toggle("today", dayNum === today);
+    btn.setAttribute("aria-label", `Door ${dayNum}, ${dayNum} December${data.completed ? ", completed" : ""}`);
     btn.innerHTML = `
-      <span class="small">Day ${dayNum}</span>
+      ${data.completed ? `<span class="door-badge" aria-hidden="true">⭐</span>` : dayNum === today ? `<span class="door-badge door-today">Today</span>` : ""}
+      <span class="door-number">${dayNum}</span>
+      <span class="small">${dayNum} Dec</span>
       <strong>${workouts[data.workout].short}</strong>
-      <em>${data.mode === "recovery" ? "Recovery" : data.completed ? "Completed" : "Standard"}</em>
+      <em>${data.completed ? "Opened" : modeOf(data).label}</em>
     `;
     btn.addEventListener("click", () => {
       state.currentDay = dayNum;
@@ -314,25 +367,31 @@ function renderPlan() {
   }
 }
 
-function renderHistory() {
-  const completeDays = Object.entries(state.days)
+function historyCards(days, titleFor) {
+  return Object.entries(days)
     .filter(([, data]) => data.completed)
-    .sort((a, b) => Number(b[0]) - Number(a[0]));
-
-  if (!completeDays.length) {
-    $("historyList").innerHTML = `<div class="empty">No completed workouts yet.</div>`;
-    return;
-  }
-
-  $("historyList").innerHTML = completeDays.map(([dayNum, data]) => `
+    .sort((a, b) => Number(b[0]) - Number(a[0]))
+    .map(([dayNum, data]) => `
     <article class="history-card">
       <div class="history-card-top">
-        <strong>Day ${dayNum}: ${workouts[data.workout].name}</strong>
+        <strong>${titleFor(dayNum)}: ${workouts[data.workout].name}</strong>
         <span class="status-pill complete">Done</span>
       </div>
-      <p>${data.mode === "recovery" ? "Recovery session" : "Standard session"} · ${formatTime(data.durationSeconds || 0)} · ${data.completedAt ? new Date(data.completedAt).toLocaleDateString("en-GB") : ""}</p>
+      <p>${modeOf(data).label} session · ${formatTime(data.durationSeconds || 0)} · ${data.completedAt ? new Date(data.completedAt).toLocaleDateString("en-GB") : ""}</p>
     </article>
   `).join("");
+}
+
+function renderHistory() {
+  const advent = historyCards(state.days, n => `Door ${n} · ${n} Dec`);
+  const past = state.pastBlocks.slice().reverse().map(block => {
+    const cards = historyCards(block.days, n => `Day ${n}`);
+    return cards ? `<p class="eyebrow history-block">${escapeHtml(block.name)}</p>${cards}` : "";
+  }).join("");
+
+  $("historyList").innerHTML = advent || past
+    ? advent + past
+    : `<div class="empty">No completed workouts yet.</div>`;
 }
 
 function renderWorkoutTimer() {
@@ -515,7 +574,7 @@ $("previousDay").addEventListener("click", () => {
 });
 
 $("nextDay").addEventListener("click", () => {
-  state.currentDay = Math.min(35, state.currentDay + 1);
+  state.currentDay = Math.min(ADVENT_DAYS, state.currentDay + 1);
   renderAll();
 });
 
@@ -531,7 +590,7 @@ $("clearSession").addEventListener("click", () => {
 
 $("completeSession").addEventListener("click", () => {
   const day = getDay();
-  const setCount = day.mode === "recovery" ? 1 : 2;
+  const setCount = modeOf(day).sets;
   workouts[day.workout].exercises.forEach((_, ex) => {
     for (let set = 0; set < setCount; set++) day.sets[`${ex}-${set}`] = true;
   });
@@ -574,9 +633,7 @@ $("importData").addEventListener("change", async e => {
   try {
     const imported = JSON.parse(await file.text());
     if (!imported || typeof imported !== "object" || !imported.days) throw new Error();
-    state = { ...defaultState, ...imported };
-    state.settings = { ...defaultState.settings, ...(imported.settings || {}) };
-    state.bodyEntries = Array.isArray(imported.bodyEntries) ? imported.bodyEntries : [];
+    state = normaliseState(imported);
     saveState();
     applySettings();
     renderAll();
@@ -588,9 +645,9 @@ $("importData").addEventListener("change", async e => {
 });
 
 $("resetAll").addEventListener("click", () => {
-  if (!confirm("Erase all 35 day progress, notes and history?")) return;
+  if (!confirm("Erase all advent calendar progress, notes and history?")) return;
   localStorage.removeItem(STORAGE_KEY);
-  state = structuredClone(defaultState);
+  state = startAdvent(structuredClone(defaultState));
   renderAll();
 });
 
@@ -663,7 +720,11 @@ function allExerciseNames() {
 
 function collectPerformance(exerciseName) {
   const rows = [];
-  Object.entries(state.days).forEach(([dayNum, day]) => {
+  const sources = [
+    ...state.pastBlocks.map((block, b) => ({ days: block.days, order: b, label: n => `#${n}` })),
+    { days: state.days, order: state.pastBlocks.length, label: n => `${n} Dec` }
+  ];
+  sources.forEach(({ days, order, label }) => Object.entries(days).forEach(([dayNum, day]) => {
     const workout = workouts[day.workout];
     if (!workout || !day.performance) return;
     workout.exercises.forEach(([name], index) => {
@@ -674,15 +735,17 @@ function collectPerformance(exerciseName) {
       const reps = Number(p.reps) || 0;
       if (!weight && !reps) return;
       rows.push({
+        order,
         day: Number(dayNum),
+        label: label(dayNum),
         weight,
         reps,
         volume: weight * reps,
         completedAt: day.completedAt
       });
     });
-  });
-  return rows.sort((a,b) => a.day - b.day);
+  }));
+  return rows.sort((a,b) => a.order - b.order || a.day - b.day);
 }
 
 function drawLineChart(canvas, labels, values, title) {
@@ -759,7 +822,7 @@ function renderProgress() {
   if (!exercise) return;
   const metric = $("progressMetric").value || "weight";
   const rows = collectPerformance(exercise);
-  const labels = rows.map(r => `D${r.day}`);
+  const labels = rows.map(r => r.label);
   const values = rows.map(r => r[metric]);
   const metricTitle = metric === "weight" ? "Weight (kg)" : metric === "reps" ? "Reps" : "Weight × reps";
   drawLineChart($("progressChart"), labels, values, `${exercise} — ${metricTitle}`);
@@ -1187,5 +1250,36 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("service-worker.js").catch(() => {});
 }
 
+/* Update prompt: compare the server's file versions with the ones this page loaded */
+const WATCHED_FILES = ["./index.html", "./app.js", "./styles.css"];
+let loadedVersion = null;
+
+async function serverVersion() {
+  const tags = await Promise.all(WATCHED_FILES.map(file =>
+    fetch(file, { method: "HEAD", cache: "no-store" })
+      .then(r => r.ok ? (r.headers.get("etag") || r.headers.get("last-modified") || "") : "")
+  ));
+  return tags.every(Boolean) ? tags.join("|") : null;
+}
+
+async function checkForUpdate() {
+  if (!navigator.onLine || !location.protocol.startsWith("http")) return;
+  try {
+    const version = await serverVersion();
+    if (!version) return;
+    if (loadedVersion === null) loadedVersion = version;
+    else if (version !== loadedVersion) $("updateBanner").hidden = false;
+  } catch {}
+}
+
+$("updateNow").addEventListener("click", () => location.reload());
+$("updateLater").addEventListener("click", () => { $("updateBanner").hidden = true; });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") checkForUpdate();
+});
+checkForUpdate();
+setInterval(checkForUpdate, 15 * 60 * 1000);
+
+openTodaysDoor();
 renderAll();
 drawRest();
