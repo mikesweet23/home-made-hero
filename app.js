@@ -1250,6 +1250,36 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("service-worker.js").catch(() => {});
 }
 
+/* Update prompt: compare the server's file versions with the ones this page loaded */
+const WATCHED_FILES = ["./index.html", "./app.js", "./styles.css"];
+let loadedVersion = null;
+
+async function serverVersion() {
+  const tags = await Promise.all(WATCHED_FILES.map(file =>
+    fetch(file, { method: "HEAD", cache: "no-store" })
+      .then(r => r.ok ? (r.headers.get("etag") || r.headers.get("last-modified") || "") : "")
+  ));
+  return tags.every(Boolean) ? tags.join("|") : null;
+}
+
+async function checkForUpdate() {
+  if (!navigator.onLine || !location.protocol.startsWith("http")) return;
+  try {
+    const version = await serverVersion();
+    if (!version) return;
+    if (loadedVersion === null) loadedVersion = version;
+    else if (version !== loadedVersion) $("updateBanner").hidden = false;
+  } catch {}
+}
+
+$("updateNow").addEventListener("click", () => location.reload());
+$("updateLater").addEventListener("click", () => { $("updateBanner").hidden = true; });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") checkForUpdate();
+});
+checkForUpdate();
+setInterval(checkForUpdate, 15 * 60 * 1000);
+
 openTodaysDoor();
 renderAll();
 drawRest();

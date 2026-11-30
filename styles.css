@@ -969,3 +969,23 @@ canvas {
   background: linear-gradient(160deg, rgba(111,224,160,.18), rgba(10,40,25,.9));
 }
 .history-block { margin: 14px 2px 0; }
+
+.update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 8000;
+  width: min(520px, calc(100% - 22px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  box-shadow: var(--shadow), 0 0 24px color-mix(in srgb, var(--gold) 25%, transparent);
+}
+.update-icon { font-size: 1.5rem; line-height: 1; }
+.update-text { flex: 1; min-width: 0; }
+.update-text strong, .update-text small { display: block; }
+.update-text small { margin-top: 2px; color: var(--muted); font-size: .78rem; }

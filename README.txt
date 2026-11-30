@@ -61,3 +61,7 @@ ADVENT UPDATE
 - Your earlier 35 day block is kept: it appears under its own heading in History, and its weights and reps still count in Progress.
 - Christmas theme: holly green background with falling snow, red and gold accents. Themes are Christmas Red, Holly Green, Gold Star and Frost Blue.
 - New session mode: 3 rounds (3 sets of every exercise).
+
+
+UPDATE PROMPT
+- The app checks for a new version when you open or return to it, and every 15 minutes while it's open. When there is one, a "New version ready" banner appears; tap Update to load it.
