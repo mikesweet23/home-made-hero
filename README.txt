@@ -54,3 +54,10 @@ FESTIVE UPDATE
 
 UPDATE FIX
 - The offline cache now loads fresh files first and only uses the saved copy when offline, so new versions reach the installed app without clearing anything. Close and reopen the app once or twice after a deploy.
+
+
+ADVENT UPDATE
+- The programme is now a 24 day advent calendar (1 to 24 December). The plan tab shows red and green doors; today's door is highlighted and opens automatically, completed doors get a star.
+- Your earlier 35 day block is kept: it appears under its own heading in History, and its weights and reps still count in Progress.
+- Christmas theme: holly green background with falling snow, red and gold accents. Themes are Christmas Red, Holly Green, Gold Star and Frost Blue.
+- New session mode: 3 rounds (3 sets of every exercise).
